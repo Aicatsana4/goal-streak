@@ -32,6 +32,7 @@
         <module>goal-streak-infrastructure-file</module>
 	    <module>goal-streak-domain</module>
 	    <module>goal-streak-rest</module>
+	    <module>goal-streak-infrastructure-db</module>
 	</modules>
     <scm>
 		<connection/>
