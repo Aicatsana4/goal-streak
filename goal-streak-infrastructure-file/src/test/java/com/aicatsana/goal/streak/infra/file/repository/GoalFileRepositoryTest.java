@@ -1,7 +1,7 @@
-package com.aicatsana.goal.streak.infra.file;
+package com.aicatsana.goal.streak.infra.file.repository;
 
 import com.aicatsana.goal.streak.domain.model.Goal;
-import com.aicatsana.goal.streak.infra.exception.GoalAlreadyExistsException;
+import com.aicatsana.goal.streak.infra.file.exception.GoalAlreadyExistsException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -19,26 +20,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class GoalFileReaderTest {
+class GoalFileRepositoryTest {
 
     @TempDir
     private Path tempDir;
     private Path file;
-    private GoalFileReader goalFileReader;
+    private GoalFileRepository goalFileRepository;
     private ObjectMapper mapper;
 
     @BeforeEach
     void createFile() throws IOException {
+        this.tempDir = Files.createTempDirectory("goal-test-");
         this.file = tempDir.resolve("goals.json");
         this.mapper = new ObjectMapper();
-        this.goalFileReader = new GoalFileReader(new GoalFileReaderProperties(file.toString()));
+        this.goalFileRepository = new GoalFileRepository(new GoalFileRepositoryProperties(file.toString()));
     }
 
     @AfterEach
     void checkTempDir() {
         try {
-            Files.delete(file);
-            Files.delete(tempDir);
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(tempDir);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -46,12 +48,12 @@ class GoalFileReaderTest {
 
 
     @Test
-    void write_whenValidDataAndEmptyFile_successful() throws IOException {
+    void create_whenValidDataAndEmptyFile_successful() throws IOException {
         // prepare
         Goal actualGoal = new Goal("my goal", 20);
 
         // test
-        goalFileReader.write(actualGoal);
+        goalFileRepository.create(actualGoal);
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -66,14 +68,14 @@ class GoalFileReaderTest {
     }
 
     @Test
-    void write_whenValidData_successful() throws IOException {
+    void create_whenValidData_successful() throws IOException {
         // prepare
         Goal actualGoal1 = new Goal("my goal 1", 10);
         Goal actualGoal2 = new Goal("my goal 2", 20);
         mapper.writeValue(file.toFile(), Set.of(actualGoal1));
 
         // test
-        goalFileReader.write(actualGoal2);
+        goalFileRepository.create(actualGoal2);
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -92,25 +94,25 @@ class GoalFileReaderTest {
     }
 
     @Test
-    void write_whenAlreadyExistingGoalName_noChange() throws IOException {
+    void create_whenAlreadyExistingGoalName_noChange() throws IOException {
         // prepare
         Goal actualGoal1 = new Goal("my goal", 10);
         Goal actualGoalwithExistingName = new Goal("my goal", 20);
         mapper.writeValue(file.toFile(), Set.of(actualGoal1));
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.write(actualGoalwithExistingName))
+        assertThatThrownBy(() -> goalFileRepository.create(actualGoalwithExistingName))
                 .isInstanceOf(GoalAlreadyExistsException.class)
                 .hasMessageContaining("Goal already exists");
     }
 
     @Test
-    void write_whenNullGoal_throwsIllegalArgumentException() {
+    void create_whenNullGoal_throwsIllegalArgumentException() {
         // prepare
         Goal nullGoal = null;
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.write(nullGoal))
+        assertThatThrownBy(() -> goalFileRepository.create(nullGoal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal.");
     }
@@ -123,7 +125,7 @@ class GoalFileReaderTest {
         mapper.writeValue(file.toFile(), Set.of(actualGoal1, actualGoal2));
 
         // test
-        Set<Goal> readContent = goalFileReader.readAll().orElse(Collections.emptySet());
+        Set<Goal> readContent = goalFileRepository.readAll().orElse(Collections.emptySet());
 
         // assert
         assertThat(readContent).satisfiesExactlyInAnyOrder(
@@ -144,21 +146,21 @@ class GoalFileReaderTest {
         Files.deleteIfExists(file);
 
         // test
-        Set<Goal> readContent = goalFileReader.readAll().orElse(Collections.emptySet());
+        Set<Goal> readContent = goalFileRepository.readAll().orElse(Collections.emptySet());
 
         // assert
         assertThat(readContent).isEmpty();
     }
 
     @Test
-    void readByGoalName_whenValidData_successful() throws IOException {
+    void read_whenValidData_successful() throws IOException {
         // prepare
         Goal actualGoal1 = new Goal("my goal 1", 20);
         Goal actualGoal2 = new Goal("my goal 2", 30);
         mapper.writeValue(file.toFile(), Set.of(actualGoal1, actualGoal2));
 
         // test
-        Set<Goal> readContent = goalFileReader.readByGoalName(actualGoal1.goalName()).orElse(Collections.emptySet());
+        Set<Goal> readContent = goalFileRepository.read(actualGoal1.goalName()).orElse(Collections.emptySet());
 
         // assert
         assertThat(readContent).satisfiesExactly(
@@ -170,53 +172,53 @@ class GoalFileReaderTest {
     }
 
     @Test
-    void readByGoalName_whenGoalNameDoesNotExist_returnsEmpty() throws IOException {
+    void read_whenGoalNameDoesNotExist_returnsEmpty() throws IOException {
         // prepare
         String goalName = "non-existent goal";
 
         // test
-        Set<Goal> readContent = goalFileReader.readByGoalName(goalName).orElse(Collections.emptySet());
+        Set<Goal> readContent = goalFileRepository.read(goalName).orElse(Collections.emptySet());
 
         // assert
         assertThat(readContent).isEmpty();
     }
 
     @Test
-    void readByGoalName_whenFileDoesNotExist_returnsEmpty() throws IOException {
+    void read_whenFileDoesNotExist_returnsEmpty() throws IOException {
         // prepare
         Files.deleteIfExists(file);
 
         // test
-        Set<Goal> readContent = goalFileReader.readByGoalName("non-existent goal").orElse(Collections.emptySet());
+        Set<Goal> readContent = goalFileRepository.read("non-existent goal").orElse(Collections.emptySet());
 
         // assert
         assertThat(readContent).isEmpty();
     }
 
     @Test
-    void readByGoalName_whenNullGoalName_throwsIllegalArgumentException() {
+    void read_whenNullGoalName_throwsIllegalArgumentException() {
         // prepare
         String goalName = null;
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.readByGoalName(goalName))
+        assertThatThrownBy(() -> goalFileRepository.read(goalName))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
 
     @Test
-    void readByGoalName_whenBlankGoalName_throwsIllegalArgumentException() {
+    void read_whenBlankGoalName_throwsIllegalArgumentException() {
         // prepare
         String goalName = "  ";
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.readByGoalName(goalName))
+        assertThatThrownBy(() -> goalFileRepository.read(goalName))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
 
     @Test
-    void updateByGoalName_whenValidData_successful() throws IOException {
+    void update_whenValidData_successful() throws IOException {
         // prepare
         Goal actualGoal1 = new Goal("my goal 1", 20);
         Goal actualGoal2 = new Goal("my goal 2", 30);
@@ -224,7 +226,7 @@ class GoalFileReaderTest {
         mapper.writeValue(file.toFile(), Set.of(actualGoal1, actualGoal2));
 
         // test
-        goalFileReader.updateByGoalName(actualGoal1.goalName(), updatedGoal);
+        goalFileRepository.update(actualGoal1.goalName(), updatedGoal);
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -242,13 +244,13 @@ class GoalFileReaderTest {
     }
 
     @Test
-    void updateByGoalName_whenFileIsEmpty_successful() throws IOException {
+    void update_whenFileIsEmpty_successful() throws IOException {
         // prepare
         String goalName = "my goal";
         Goal updatedGoal = new Goal("my updated goal", 40);
 
         // test
-        goalFileReader.updateByGoalName(goalName, updatedGoal);
+        goalFileRepository.update(goalName, updatedGoal);
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -257,65 +259,64 @@ class GoalFileReaderTest {
     }
 
     @Test
-    void updateByGoalName_when_successful() throws IOException {
+    void update_whenGoalAlreadyExists_successful() throws IOException {
         // prepare
         String goalName = "my goal";
-        Goal updatedGoal = new Goal("my goal", 40);
+        Goal updatedGoal = new Goal("my existing goal", 40);
+        mapper.writeValue(file.toFile(), Set.of(updatedGoal));
 
-        // test
-        goalFileReader.updateByGoalName(goalName, updatedGoal);
-
-        // assert
-        Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
-        });
-        assertThat(content).isEmpty();
+        // test & assert
+        assertThatThrownBy(() -> goalFileRepository.update(goalName, updatedGoal))
+                .isInstanceOf(GoalAlreadyExistsException.class)
+                .hasMessageContaining("Goal already exists.");
     }
 
     @Test
-    void updateByGoalName_whenFileDoesNotExist_throwsFileNotFoundException() throws IOException {
+    void update_whenFileDoesNotExist_throwsUncheckedIOException() throws IOException {
         // prepare
         Files.deleteIfExists(file);
         Goal expectedUpdatedGoal = new Goal("my updated goal", 30);
         String goalName = "my goal";
 
         // test
-        assertThatThrownBy(() -> goalFileReader.updateByGoalName(goalName, expectedUpdatedGoal))
-                .isInstanceOf(IOException.class)
+        assertThatThrownBy(() -> goalFileRepository.update(goalName, expectedUpdatedGoal))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasCauseInstanceOf(IOException.class)
                 .hasMessageContaining("File not found");
     }
 
     @Test
-    void updateByGoalName_whenNullNewGoal_throwsIllegalArgumentException() {
+    void update_whenNullNewGoal_throwsIllegalArgumentException() {
         // prepare
         Goal updatedGoal = null;
         String goalName = "my goal";
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.updateByGoalName(goalName, updatedGoal))
+        assertThatThrownBy(() -> goalFileRepository.update(goalName, updatedGoal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal.");
     }
 
     @Test
-    void updateByGoalName_whenNullGoalName_throwsIllegalArgumentException() {
+    void update_whenNullGoalName_throwsIllegalArgumentException() {
         // prepare
         Goal expectedUpdatedGoal = new Goal("my updated goal", 30);
         String goalName = null;
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.updateByGoalName(goalName, expectedUpdatedGoal))
+        assertThatThrownBy(() -> goalFileRepository.update(goalName, expectedUpdatedGoal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
 
     @Test
-    void updateByGoalName_whenBlankGoalName_throwsIllegalArgumentException() {
+    void update_whenBlankGoalName_throwsIllegalArgumentException() {
         // prepare
         Goal expectedUpdatedGoal = new Goal("my updated goal", 30);
         String goalName = " ";
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.updateByGoalName(goalName, expectedUpdatedGoal))
+        assertThatThrownBy(() -> goalFileRepository.update(goalName, expectedUpdatedGoal))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
@@ -330,7 +331,7 @@ class GoalFileReaderTest {
         mapper.writeValue(file.toFile(), Set.of(actualGoal1, actualGoal2));
 
         // test
-        goalFileReader.updateGoalDurationInDaysByGoalName(actualGoal1.goalName(), newGoalDurationInDays);
+        goalFileRepository.updateGoalDurationInDays(actualGoal1.goalName(), newGoalDurationInDays);
 
 
         // assert
@@ -355,7 +356,7 @@ class GoalFileReaderTest {
         String goalName = "my goal";
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.updateGoalDurationInDaysByGoalName(goalName, goalDurationInDays))
+        assertThatThrownBy(() -> goalFileRepository.updateGoalDurationInDays(goalName, goalDurationInDays))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal duration.");
     }
@@ -367,7 +368,7 @@ class GoalFileReaderTest {
         String goalName = null;
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.updateGoalDurationInDaysByGoalName(goalName, goalDurationInDays))
+        assertThatThrownBy(() -> goalFileRepository.updateGoalDurationInDays(goalName, goalDurationInDays))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
@@ -379,21 +380,22 @@ class GoalFileReaderTest {
         String goalName = " ";
 
         // test & assert
-        assertThatThrownBy(() -> goalFileReader.updateGoalDurationInDaysByGoalName(goalName, goalDurationInDays))
+        assertThatThrownBy(() -> goalFileRepository.updateGoalDurationInDays(goalName, goalDurationInDays))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
 
     @Test
-    void updateGoalDurationInDaysByGoalName_whenFileDoesNotExist_throwsFileNotFoundException() throws IOException {
+    void updateGoalDurationInDaysByGoalName_whenFileDoesNotExist_throwsUncheckedIOException() throws IOException {
         // prepare
         Files.deleteIfExists(file);
         int goalDurationInDays = 30;
         String goalName = "my goal";
 
         // test
-        assertThatThrownBy(() -> goalFileReader.updateGoalDurationInDaysByGoalName(goalName, goalDurationInDays))
-                .isInstanceOf(IOException.class)
+        assertThatThrownBy(() -> goalFileRepository.updateGoalDurationInDays(goalName, goalDurationInDays))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasCauseInstanceOf(IOException.class)
                 .hasMessageContaining("File not found");
     }
 
@@ -404,7 +406,7 @@ class GoalFileReaderTest {
         int goalDurationInDays = 40;
 
         // test
-        goalFileReader.updateGoalDurationInDaysByGoalName(goalName, goalDurationInDays);
+        goalFileRepository.updateGoalDurationInDays(goalName, goalDurationInDays);
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -419,7 +421,7 @@ class GoalFileReaderTest {
         mapper.writeValue(file.toFile(), Set.of(actualGoal));
 
         // test
-        goalFileReader.deleteByGoalName(actualGoal.goalName());
+        goalFileRepository.delete(actualGoal.goalName());
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -435,7 +437,7 @@ class GoalFileReaderTest {
         mapper.writeValue(file.toFile(), Set.of(actualGoal1, actualGoal2));
 
         // test
-        goalFileReader.deleteByGoalName(actualGoal1.goalName());
+        goalFileRepository.delete(actualGoal1.goalName());
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -454,7 +456,7 @@ class GoalFileReaderTest {
         Goal actualGoal1 = new Goal("my goal 1", 20);
 
         // test
-        goalFileReader.deleteByGoalName(actualGoal1.goalName());
+        goalFileRepository.delete(actualGoal1.goalName());
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {
@@ -468,7 +470,7 @@ class GoalFileReaderTest {
         String goalName = null;
 
         // assert
-        assertThatThrownBy(() -> goalFileReader.deleteByGoalName(goalName))
+        assertThatThrownBy(() -> goalFileRepository.delete(goalName))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
@@ -479,7 +481,7 @@ class GoalFileReaderTest {
         String goalName = " ";
 
         // assert
-        assertThatThrownBy(() -> goalFileReader.deleteByGoalName(goalName))
+        assertThatThrownBy(() -> goalFileRepository.delete(goalName))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid goal name.");
     }
@@ -490,7 +492,7 @@ class GoalFileReaderTest {
         Files.deleteIfExists(file);
 
         // test & assert
-        assertThatNoException().isThrownBy(() -> goalFileReader.deleteByGoalName("my goal"));
+        assertThatNoException().isThrownBy(() -> goalFileRepository.delete("my goal"));
     }
 
     @Test
@@ -501,7 +503,7 @@ class GoalFileReaderTest {
         mapper.writeValue(file.toFile(), Set.of(actualGoal1, actualGoal2));
 
         // test
-        goalFileReader.deleteByGoalName("non-existent goal");
+        goalFileRepository.delete("non-existent goal");
 
         // assert
         Set<Goal> content = mapper.readValue(file.toFile(), new TypeReference<>() {

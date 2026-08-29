@@ -2,5 +2,5 @@ spring:
   application:
     name: goal-streak
 
-goal-file-reader:
+goal-file-repository:
   goals-file-path: ./data/goals/goal-streak.json

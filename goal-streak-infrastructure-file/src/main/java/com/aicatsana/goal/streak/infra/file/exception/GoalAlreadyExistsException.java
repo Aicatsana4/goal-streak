@@ -1,4 +1,4 @@
-package com.aicatsana.goal.streak.infra.exception;
+package com.aicatsana.goal.streak.infra.file.exception;
 
 public class GoalAlreadyExistsException extends RuntimeException {
     public GoalAlreadyExistsException(String message) {
